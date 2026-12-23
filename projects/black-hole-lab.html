@@ -1,0 +1,394 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Лаборатория чёрной дыры</title>
+<style>
+:root{color-scheme:dark;--background:#11121a;--foreground:#eeeaf0;--secondary:#222330;--border:#494552}
+body{margin:0;background:var(--background);color:var(--foreground);font:15px/1.5 system-ui,sans-serif}
+main{max-width:1100px;margin:0 auto;padding:clamp(12px,3vw,32px)}
+h1{font-size:clamp(22px,4vw,34px);font-weight:600;margin:0 0 12px}
+footer{margin-top:18px;color:#b6b1c1;font-size:12px}
+</style>
+</head>
+<body>
+<main>
+<h1>Лаборатория чёрной дыры</h1>
+<div id="bh-lab">
+<style>
+#bh-lab{font-family:system-ui,sans-serif;color:var(--foreground,inherit);max-width:1100px;margin:auto}
+#bh-lab *{box-sizing:border-box}
+#bh-lab .bh-stage{position:relative;overflow:hidden;border-radius:16px;background:#05050d;aspect-ratio:1.7;min-height:235px;isolation:isolate}
+#bh-lab #bh-view{width:100%;height:100%;display:block;touch-action:none;cursor:grab}
+#bh-lab #bh-view:active{cursor:grabbing}
+#bh-lab .bh-hud{position:absolute;top:12px;left:13px;pointer-events:none;color:#f6e7cf;text-shadow:0 1px 6px #000;font-size:11px;letter-spacing:.12em}
+#bh-lab .bh-hud strong{display:block;font-size:15px;letter-spacing:.08em;font-weight:600}
+#bh-lab .bh-hint{position:absolute;bottom:10px;right:12px;color:#e8d6c6;font-size:11px;pointer-events:none;background:#100e1b99;padding:4px 8px;border-radius:12px}
+#bh-lab .bh-controls{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 20px;margin:14px 0}
+#bh-lab label{font-size:13px;display:block}
+#bh-lab .bh-value{float:right;font-variant-numeric:tabular-nums;opacity:.75}
+#bh-lab input[type=range]{width:100%;accent-color:#c97845;margin:6px 0 0}
+#bh-lab .bh-actions{display:flex;gap:7px;flex-wrap:wrap;align-items:center;margin-top:10px}
+#bh-lab button{font:inherit;color:inherit;background:var(--secondary,transparent);border:1px solid var(--border,#8886);padding:7px 12px;border-radius:9px;cursor:pointer}
+#bh-lab button[aria-pressed=true]{border-color:#cb8959;background:#bf784322}
+#bh-lab .bh-read{display:flex;gap:16px;flex-wrap:wrap;border-top:1px solid var(--border,#8885);padding-top:10px;font-size:12px}
+#bh-lab .bh-read b{display:block;font-size:17px;font-variant-numeric:tabular-nums}
+#bh-lab .bh-read span{opacity:.75}
+#bh-lab #bh-raybox{display:flex;align-items:center;gap:12px;margin-top:10px;font-size:13px}
+#bh-lab #bh-raybox[hidden]{display:none}
+#bh-lab #bh-ray{width:130px;height:95px;border-radius:8px;background:#0b1020}
+@media(max-width:460px){#bh-lab .bh-controls{grid-template-columns:1fr;gap:8px}#bh-lab .bh-hint{font-size:9px}}
+</style>
+<div class="bh-stage">
+<canvas id="bh-view" aria-label="Интерактивная визуализация чёрной дыры"></canvas>
+<div class="bh-hud"><strong>HORIZON / 01</strong>Шварцшильд · трассировка света</div>
+<div class="bh-hint">Тяни для обзора · колесо для зума</div>
+</div>
+<div class="bh-actions" id="bh-presets">
+<button data-p="disk" aria-pressed="true">Аккреционный диск</button>
+<button data-p="edge" aria-pressed="false">Вид с ребра</button>
+<button data-p="lens" aria-pressed="false">Гравитационная линза</button>
+<button id="bh-pause" aria-pressed="false">Пауза</button>
+</div>
+<div class="bh-controls">
+<label>Наклон камеры <span class="bh-value" id="bh-inc-v"></span><input id="bh-inc" type="range" min="-80" max="80" value="18" step="1"></label>
+<label>Расстояние <span class="bh-value" id="bh-dist-v"></span><input id="bh-dist" type="range" min="13" max="45" value="23" step=".5"></label>
+<label>Температура диска <span class="bh-value" id="bh-temp-v"></span><input id="bh-temp" type="range" min="3000" max="18000" step="500" value="8500"></label>
+<label>Скорость вращения потока <span class="bh-value" id="bh-speed-v"></span><input id="bh-speed" type="range" min="0" max="3" step=".1" value="1"></label>
+</div>
+<div class="bh-actions">
+<button id="bh-bend" aria-pressed="true">Искривление света</button>
+<button id="bh-disk" aria-pressed="true">Диск</button>
+<button id="bh-probe" aria-pressed="false">Исследовать луч</button>
+<button id="bh-reset">Сброс</button>
+</div>
+<div id="bh-raybox" hidden><canvas id="bh-ray" width="260" height="190"></canvas><div id="bh-raytext">Выбери точку на сцене.</div></div>
+<div class="bh-read">
+<div><span>Радиус горизонта</span><b>1 rₛ</b></div>
+<div><span>Фотонная сфера</span><b>1,5 rₛ</b></div>
+<div><span>Внутренний край диска</span><b>3 rₛ</b></div>
+<div><span>Режим</span><b id="bh-status">Загрузка</b></div>
+</div>
+<script>
+(()=>{
+const root=document.getElementById('bh-lab'), $=id=>root.querySelector('#bh-'+id);
+const canvas=$('view'),gl=canvas.getContext('webgl2',{alpha:false,antialias:false,powerPreference:'high-performance'});
+if(!gl){cpuFallback();return}
+function cpuFallback(){
+ const ctx=canvas.getContext('2d'),rad=Math.PI/180,n=k=>+$(k).value;
+ let az=0,paused=false,bend=true,disk=true,probe=false,t=0,drag=null,dirty=true,last=0,stamp=0;
+ const sin=Math.sin,cos=Math.cos,sqrt=Math.sqrt,exp=Math.exp,abs=Math.abs;
+ const hash=(a,b)=>{const v=Math.sin(a*127.1+b*311.7)*43758.5453;return v-Math.floor(v)};
+ const toggle=(k,v)=>$(k).setAttribute('aria-pressed',String(v));
+ function labels(){
+  $('inc-v').textContent=n('inc')+'°';$('dist-v').textContent=n('dist').toFixed(1)+' rₛ';
+  $('temp-v').textContent=n('temp').toLocaleString('ru-RU')+' K';$('speed-v').textContent=n('speed').toFixed(1)+'×';dirty=true;
+ }
+ function draw(){
+  const W=220,H=Math.max(100,Math.round(W*canvas.clientHeight/Math.max(1,canvas.clientWidth)));
+  canvas.width=W;canvas.height=H;
+  const img=ctx.createImageData(W,H),data=img.data,inc=n('inc')*rad,d=n('dist');
+  const cx=d*cos(inc)*sin(az),cy=d*sin(inc),cz=d*cos(inc)*cos(az);
+  const fx=-cx/d,fy=-cy/d,fz=-cz/d,rx=cos(az),rz=-sin(az);
+  const ux=-rz*fy,uy=rz*fx-rx*fz,uz=rx*fy;
+  for(let j=0;j<H;j++)for(let i=0;i<W;i++){
+   let vx=fx+1.02*((i+.5-W/2)/H*rx+(H/2-j-.5)/H*ux),
+       vy=fy+1.02*(H/2-j-.5)/H*uy,
+       vz=fz+1.02*((i+.5-W/2)/H*rz+(H/2-j-.5)/H*uz);
+   const vl=sqrt(vx*vx+vy*vy+vz*vz);vx/=vl;vy/=vl;vz/=vl;
+   let x=cx,y=cy,z=cz;
+   const hx=y*vz-z*vy,hy=z*vx-x*vz,hz=x*vy-y*vx,h2=hx*hx+hy*hy+hz*hz;
+   let R=0,G=0,B=0,tr=1,cap=false;
+   for(let k=0;k<240;k++){
+    const r2=x*x+y*y+z*z,r=sqrt(r2);
+    if(r<1.015){cap=true;break}
+    if(r>d+28 && x*vx+y*vy+z*vz>0)break;
+    const ds=Math.min(1.65,Math.max(.045,r*.042)),f=bend?-1.5*h2/(r2*r2*r):0;
+    const ox=x,oy=y,oz=z,ax=f*x,ay=f*y,az0=f*z;
+    x+=vx*ds+.5*ax*ds*ds;y+=vy*ds+.5*ay*ds*ds;z+=vz*ds+.5*az0*ds*ds;
+    const rr=x*x+y*y+z*z,ff=bend?-1.5*h2/(rr*rr*sqrt(rr)):0;
+    vx+=.5*(ax+ff*x)*ds;vy+=.5*(ay+ff*y)*ds;vz+=.5*(az0+ff*z)*ds;
+    if(disk&&oy*y<0){
+     const q=oy/(oy-y),X=ox+(x-ox)*q,Z=oz+(z-oz)*q,rh=sqrt(X*X+Z*Z);
+     if(rh>3&&rh<10.5){
+      const heat=(10.5-rh)/7.5,ang=Math.atan2(Z,X)-t*(.23+1.9/Math.pow(rh/3,1.5));
+      const fil=.72+.16*sin(45*rh+3*sin(5*ang))+.14*sin(13*rh+7*ang);
+      const edge=Math.min(1,(rh-3)*4,(10.5-rh)*2);
+      const lum=tr*fil*edge*Math.pow(heat+.04,1.1)*3.8;
+      R+=lum*1.5;G+=lum*(.47+.58*heat);
+      B+=lum*(.1+.98*Math.pow(heat*n('temp')/12000,2));tr*=.12;
+     }
+    }
+   }
+   if(!cap){
+    const len=sqrt(vx*vx+vy*vy+vz*vz),dx=vx/len,dy=vy/len,dz=vz/len;
+    const u=Math.atan2(dz,dx)/(2*Math.PI)+.5,v=Math.asin(Math.max(-1,Math.min(1,dy)))/Math.PI+.5;
+    const h=hash(Math.floor(u*650),Math.floor(v*325));
+    const star=h>.984?Math.pow((h-.984)/.016,2)*1.4:0;
+    const band=exp(-Math.pow((dy*.75+dx*.32-.12)*4.5,2));
+    R+=tr*(.006+.065*band+star*.8);G+=tr*(.009+.025*band+star*.9);B+=tr*(.022+.07*band+star*1.2);
+   }
+   const o=(j*W+i)*4,ton=c=>Math.round(255*Math.pow(1-exp(-c*1.18),.83));
+   data[o]=ton(R);data[o+1]=ton(G);data[o+2]=ton(B);data[o+3]=255;
+  }
+  ctx.putImageData(img,0,0);dirty=false;
+ }
+ function frame(now){
+  if(!root.isConnected)return;
+  if(!paused)t+=Math.min(.2,(now-(last||now))/1000)*n('speed');
+  last=now;
+  if(dirty||(!paused&&n('speed')>0&&now-stamp>220)){draw();stamp=now}
+  requestAnimationFrame(frame);
+ }
+ function preset(p){
+  $('inc').value=p==='edge'?2:p==='lens'?32:18;$('dist').value=p==='lens'?26:23;
+  $('temp').value=8500;az=t=0;bend=true;disk=p!=='lens';
+  toggle('bend',bend);toggle('disk',disk);
+  root.querySelectorAll('[data-p]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.p===p)));labels();
+ }
+ root.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>preset(b.dataset.p));
+ for(const k of ['inc','dist','temp','speed'])$(k).oninput=labels;
+ $('pause').onclick=()=>{paused=!paused;toggle('pause',paused);$('pause').textContent=paused?'Продолжить':'Пауза';dirty=true};
+ $('bend').onclick=()=>{bend=!bend;toggle('bend',bend);dirty=true};
+ $('disk').onclick=()=>{disk=!disk;toggle('disk',disk);dirty=true};
+ $('probe').onclick=()=>{probe=!probe;toggle('probe',probe);$('raybox').hidden=!probe;$('raytext').textContent='Выбери точку на сцене.'};
+ $('reset').onclick=()=>{paused=probe=false;toggle('pause',false);toggle('probe',false);$('pause').textContent='Пауза';$('raybox').hidden=true;$('speed').value=1;preset('disk')};
+ canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);drag={x:e.clientX,y:e.clientY,az,inc:n('inc')}};
+ canvas.onpointermove=e=>{if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+  if(Math.hypot(dx,dy)>3){drag.moved=true;az=drag.az-dx*.008;$('inc').value=Math.max(-80,Math.min(80,drag.inc+dy*.22));labels()}};
+ canvas.onpointerup=e=>{
+  if(drag&&!drag.moved&&probe){
+   const b=canvas.getBoundingClientRect(),xx=(e.clientX-b.left-b.width/2)/b.height,yy=(b.height/2-e.clientY+b.top)/b.height;
+   const h=n('dist')*1.02*Math.hypot(xx,yy)/Math.sqrt(1+1.02**2*(xx*xx+yy*yy));
+   $('raytext').textContent='Прицельный параметр луча h = '+h.toFixed(2)+' rₛ. Схема доступна в режиме GPU.';
+   const c=$('ray').getContext('2d');c.fillStyle='#0b1020';c.fillRect(0,0,260,190);
+   c.fillStyle='#02040b';c.beginPath();c.arc(130,95,12,0,Math.PI*2);c.fill();
+   c.strokeStyle='#ffca82';c.beginPath();c.moveTo(20,95-h*8);c.lineTo(240,95-h*8);c.stroke();
+  }drag=null;
+ };
+ canvas.onpointercancel=()=>drag=null;
+ canvas.onwheel=e=>{e.preventDefault();$('dist').value=Math.max(13,Math.min(45,n('dist')*exp(e.deltaY*.001)));labels()};
+ addEventListener('resize',()=>dirty=true);labels();$('status').textContent='CPU / упрощённый режим';requestAnimationFrame(frame);
+}
+const vert=`#version 300 es
+in vec2 a;
+void main(){gl_Position=vec4(a,0.,1.);}`;
+const frag=`#version 300 es
+precision highp float;
+out vec4 frag;
+uniform vec2 res;
+uniform float inc,az,dist,temp,clockTime,bend,disk,scene;
+const float PI=3.14159265359;
+float hash(vec2 p){
+ vec3 q=fract(vec3(p.xyx)*.1031);
+ q+=dot(q,q.yzx+33.33);
+ return fract((q.x+q.y)*q.z);
+}
+float noise(vec2 p){
+ vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);
+ return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),
+ mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);
+}
+float fbm(vec2 p){
+ float v=0.,a=.5;
+ mat2 m=mat2(.8,-.6,.6,.8);
+ for(int i=0;i<5;i++){v+=a*noise(p);p=m*p*2.04+13.7;a*=.5;}
+ return v;
+}
+vec3 sky(vec3 d){
+ vec2 uv=vec2(atan(d.z,d.x)/(2.*PI)+.5,asin(clamp(d.y,-1.,1.))/PI+.5);
+ float n=fbm(uv*vec2(12.,7.)+3.1);
+ float band=exp(-pow(abs(d.y*.75+d.x*.32-.12)*4.5,2.));
+ vec3 col=vec3(.006,.009,.022)+band*mix(vec3(.014,.017,.058),vec3(.12,.045,.085),n)*n*n*2.;
+ for(int j=0;j<3;j++){
+  float scale=240.+float(j)*240.;
+  vec2 p=uv*vec2(2.,1.)*scale,id=floor(p),f=fract(p)-.5;
+  float h=hash(id+float(j)*47.);
+  vec2 off=vec2(hash(id+19.),hash(id+73.))*.72-.36;
+  float r=length(f-off);
+  float star=exp(-r*r*(j==0?95.:155.))*step(.974+float(j)*.007,h);
+  col+=star*mix(vec3(.50,.72,1.2),vec3(1.5,.8,.4),hash(id+5.))*(2.3-float(j)*.45);
+ }
+ return col;
+}
+vec3 heat(float t){
+ return clamp(vec3(1.5, .47+ .58*t, .10+.98*t*t),0.,2.);
+}
+vec3 diskLight(vec3 p,vec3 v){
+ float r=length(p.xz),ang=atan(p.z,p.x);
+ float t=clamp((10.5-r)/7.5,0.,1.);
+ float spin=clockTime*(.23+1.9/pow(max(r,3.)/3.,1.5));
+ float a=ang-spin;
+ vec2 q=vec2(cos(a),sin(a))*r;
+ float turbulence=fbm(q*vec2(1.8,1.8)+vec2(0.,r*3.));
+ float filament=.5+.5*sin(45.*r+12.*turbulence+3.*sin(5.*a));
+ float stri=.65+.22*filament+.38*turbulence;
+ float edge=smoothstep(3.,3.25,r)*(1.-smoothstep(9.5,10.5,r));
+ float profile=pow(t+.04,1.1)*edge;
+ vec3 tangent=normalize(vec3(-p.z,0.,p.x));
+ float beta=clamp(.52*sqrt(3./r),0.,.6);
+ float dop=1./(1.-beta*dot(tangent,normalize(-v)));
+ float warmth=clamp((temp/12000.)*pow(t+.15,.55)*dop,0.,1.5);
+ return heat(warmth)*profile*stri*pow(dop,3.)*3.8;
+}
+vec3 acc(vec3 p,float h2){
+ float r2=dot(p,p);
+ return -1.5*bend*h2*p/(r2*r2*sqrt(r2));
+}
+void main(){
+ vec2 uv=(gl_FragCoord.xy-.5*res)/res.y;
+ vec3 cam=dist*vec3(cos(inc)*sin(az),sin(inc),cos(inc)*cos(az));
+ vec3 forward=normalize(-cam);
+ vec3 right=normalize(cross(forward,vec3(0,1,0)));
+ vec3 up=cross(right,forward);
+ vec3 v=normalize(forward+1.02*(uv.x*right+uv.y*up));
+ vec3 p=cam;
+ float h2=dot(cross(p,v),cross(p,v));
+ vec3 col=vec3(0.);
+ float trans=1.;
+ bool captured=false;
+ for(int i=0;i<240;i++){
+  float r=length(p);
+  if(r<1.015){captured=true;break;}
+  if(r>dist+28. && dot(p,v)>0.)break;
+  float ds=clamp(r*.042,.045,1.65);
+  vec3 old=p;
+  vec3 a=acc(p,h2);
+  p+=v*ds+.5*a*ds*ds;
+  vec3 av=acc(p,h2);
+  v+=.5*(a+av)*ds;
+  if(disk>.5 && old.y*p.y<0.){
+   vec3 hit=mix(old,p,old.y/(old.y-p.y));
+   float rr=length(hit.xz);
+   if(rr>3. && rr<10.5){
+    vec3 emission=diskLight(hit,v);
+    col+=trans*emission;
+    trans*=.12;
+   }
+  }
+ }
+ if(!captured)col+=trans*sky(normalize(v));
+ col=1.-exp(-col*1.18);
+ col=pow(max(col,0.),vec3(.83));
+ frag=vec4(col,1.);
+}`;
+function shader(type,src){
+ const s=gl.createShader(type);gl.shaderSource(s,src);gl.compileShader(s);
+ if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));
+ return s;
+}
+let prog;
+try{
+ prog=gl.createProgram();
+ gl.attachShader(prog,shader(gl.VERTEX_SHADER,vert));
+ gl.attachShader(prog,shader(gl.FRAGMENT_SHADER,frag));
+ gl.linkProgram(prog);
+ if(!gl.getProgramParameter(prog,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(prog));
+}catch(e){$('status').textContent='Ошибка GPU';console.error(e);return}
+gl.useProgram(prog);
+const buf=gl.createBuffer();gl.bindBuffer(gl.ARRAY_BUFFER,buf);
+gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+const a=gl.getAttribLocation(prog,'a');gl.enableVertexAttribArray(a);gl.vertexAttribPointer(a,2,gl.FLOAT,false,0,0);
+const uni={};for(const k of ['res','inc','az','dist','temp','clockTime','bend','disk','scene'])uni[k]=gl.getUniformLocation(prog,k);
+let az=0,paused=false,bend=true,disk=true,probe=false,t=0,last=0,dirty=true,drag=null,selected=null;
+const rad=Math.PI/180, n=k=>Number($(k).value);
+function labels(){
+ $('inc-v').textContent=n('inc')+'°';
+ $('dist-v').textContent=n('dist').toFixed(1)+' rₛ';
+ $('temp-v').textContent=n('temp').toLocaleString('ru-RU')+' K';
+ $('speed-v').textContent=n('speed').toFixed(1)+'×';
+}
+function size(){
+ const dpr=Math.min(devicePixelRatio||1,1.5),w=canvas.clientWidth,h=canvas.clientHeight;
+ const scale=Math.min(dpr,Math.sqrt(480000/Math.max(1,w*h)));
+ const W=Math.max(1,Math.round(w*scale)),H=Math.max(1,Math.round(h*scale));
+ if(canvas.width!==W||canvas.height!==H){canvas.width=W;canvas.height=H;dirty=true}
+ gl.viewport(0,0,W,H);
+}
+function render(now){
+ if(!root.isConnected)return;
+ const dt=last?Math.min(.05,(now-last)/1000):0;last=now;
+ if(!paused&&n('speed')>0){t+=dt*n('speed');dirty=true}
+ size();
+ if(dirty){
+  gl.uniform2f(uni.res,canvas.width,canvas.height);
+  for(const [k,v] of Object.entries({inc:n('inc')*rad,az,dist:n('dist'),temp:n('temp'),clockTime:t,bend:+bend,disk:+disk}))gl.uniform1f(uni[k],v);
+  gl.drawArrays(gl.TRIANGLES,0,3);dirty=false;
+ }
+ requestAnimationFrame(render);
+}
+function change(){labels();dirty=true;selected=null;if(probe)$('raytext').textContent='Выбери точку на сцене.'}
+for(const k of ['inc','dist','temp','speed'])$(k).addEventListener('input',change);
+function toggle(id,value){$(id).setAttribute('aria-pressed',String(value))}
+$('pause').onclick=()=>{paused=!paused;toggle('pause',paused);$('pause').textContent=paused?'Продолжить':'Пауза';dirty=true};
+$('bend').onclick=()=>{bend=!bend;toggle('bend',bend);change()};
+$('disk').onclick=()=>{disk=!disk;toggle('disk',disk);change()};
+$('probe').onclick=()=>{probe=!probe;toggle('probe',probe);$('raybox').hidden=!probe;if(probe)$('raytext').textContent='Выбери точку на сцене.'};
+function preset(p){
+ const settings=p==='edge'?[2,23,8500,true,true]:p==='lens'?[32,26,8500,true,false]:[18,23,8500,true,true];
+ $('inc').value=settings[0];$('dist').value=settings[1];$('temp').value=settings[2];
+ bend=settings[3];disk=settings[4];az=0;t=0;
+ toggle('bend',bend);toggle('disk',disk);
+ root.querySelectorAll('[data-p]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.p===p)));
+ change();
+}
+root.querySelectorAll('[data-p]').forEach(b=>b.onclick=()=>preset(b.dataset.p));
+$('reset').onclick=()=>{paused=false;toggle('pause',false);$('pause').textContent='Пауза';$('speed').value=1;probe=false;toggle('probe',false);$('raybox').hidden=true;preset('disk')};
+const add=(a,b)=>a.map((v,i)=>v+b[i]),mul=(a,s)=>a.map(v=>v*s),dot=(a,b)=>a.reduce((s,v,i)=>s+v*b[i],0);
+const cross=(a,b)=>[a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];
+const norm=a=>mul(a,1/Math.sqrt(dot(a,a)));
+function trace(x,y){
+ const inc=n('inc')*rad,d=n('dist'),c=[d*Math.cos(inc)*Math.sin(az),d*Math.sin(inc),d*Math.cos(inc)*Math.cos(az)];
+ const f=norm(mul(c,-1)),r=norm(cross(f,[0,1,0])),u=cross(r,f);
+ const v0=norm(add(f,add(mul(r,1.02*x),mul(u,1.02*y))));
+ const h=cross(c,v0),h2=dot(h,h),e1=norm(c),e2=norm(cross(norm(h),e1));
+ let p=c,v=v0,path=[p],capt=false;
+ const ac=p=>{const r=Math.sqrt(dot(p,p));return mul(p,-1.5*(bend?1:0)*h2/Math.pow(r,5))};
+ for(let i=0;i<1200;i++){
+  const r=Math.sqrt(dot(p,p));if(r<1.015){capt=true;break}
+  if(r>d+28&&dot(p,v)>0)break;
+  const ds=Math.max(.045,Math.min(1.65,r*.042)),a=ac(p);
+  p=add(p,add(mul(v,ds),mul(a,.5*ds*ds)));
+  v=add(v,mul(add(a,ac(p)),.5*ds));path.push(p);
+ }
+ const b=Math.sqrt(h2);
+ const ctx=$('ray').getContext('2d'),W=260,H=190;
+ ctx.fillStyle='#0b1020';ctx.fillRect(0,0,W,H);
+ const scale=72/Math.max(5,d*.68),ox=130,oy=95;
+ ctx.strokeStyle='#607394';ctx.beginPath();ctx.arc(ox,oy,scale,0,Math.PI*2);ctx.stroke();
+ ctx.setLineDash([4,4]);ctx.beginPath();ctx.arc(ox,oy,1.5*scale,0,Math.PI*2);ctx.stroke();ctx.setLineDash([]);
+ ctx.fillStyle='#02040b';ctx.beginPath();ctx.arc(ox,oy,scale,0,Math.PI*2);ctx.fill();
+ const max= d+10,s=110/max;
+ ctx.strokeStyle='#ffca82';ctx.lineWidth=2;ctx.beginPath();
+ path.forEach((p,i)=>{const X=ox+dot(p,e1)*s,Y=oy-dot(p,e2)*s;i?ctx.lineTo(X,Y):ctx.moveTo(X,Y)});ctx.stroke();
+ $('raytext').textContent=(capt?'Луч захвачен горизонтом.':'Луч вышел из сильного поля.')+' Параметр h = '+b.toFixed(2)+'. Схема показывает плоскость луча.';
+}
+canvas.addEventListener('pointerdown',e=>{
+ canvas.setPointerCapture(e.pointerId);drag={x:e.clientX,y:e.clientY,az,inc:n('inc'),moved:false}
+});
+canvas.addEventListener('pointermove',e=>{
+ if(!drag)return;
+ const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
+ if(Math.hypot(dx,dy)>3)drag.moved=true;
+ if(drag.moved){az=drag.az-dx*.008;$('inc').value=Math.max(-80,Math.min(80,drag.inc+dy*.22));change()}
+});
+canvas.addEventListener('pointerup',e=>{
+ if(drag&&!drag.moved&&probe){
+  const b=canvas.getBoundingClientRect();
+  trace((e.clientX-b.left-b.width/2)/b.height,(b.height/2-(e.clientY-b.top))/b.height);
+ }
+ drag=null;
+});
+canvas.addEventListener('pointercancel',()=>drag=null);
+canvas.addEventListener('wheel',e=>{e.preventDefault();$('dist').value=Math.max(13,Math.min(45,n('dist')*Math.exp(e.deltaY*.001)));change()},{passive:false});
+gl.canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();$('status').textContent='Контекст GPU потерян'});
+gl.canvas.addEventListener('webglcontextrestored',()=>{$('status').textContent='Перезагрузи сцену'});
+labels();$('status').textContent='GPU / WebGL 2';requestAnimationFrame(render);
+})();
+</script>
+</div>
+<footer>Учебная визуализация невращающейся чёрной дыры. Численное приближение траекторий света и условная модель свечения диска.</footer>
+</main>
+</body>
+</html>
