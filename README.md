@@ -14,4 +14,5 @@
 
 - `index.html` — головна сторінка
 - `projects/` — інтерактивні HTML-демо gravity і black hole
+- `medical-content/` — приклади текстів для медичного онлайн-проєкту (портфоліо-приклади для Work.ua)
 - `assets/` — Prism Arcade EXE, Blender-рендер, відео та `.blend`-сцени
